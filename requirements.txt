@@ -1,0 +1,12 @@
+torch>=2.0
+torchvision>=0.15
+timm>=0.9
+albumentations
+matplotlib
+seaborn
+scikit-learn
+pandas
+numpy
+opencv-python
+tqdm
+pillow
