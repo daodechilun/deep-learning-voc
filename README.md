@@ -1,107 +1,83 @@
-# 深度学习 — 多类别目标分类与语义分割
+# 深度学习 — 多标签分类与语义分割（Pascal VOC 2012）
 
-Pascal VOC 2012 数据集上的多标签分类 + 语义分割消融实验研究。
+在 Pascal VOC 2012 数据集上完成多标签图像分类与语义分割两项任务，并对模型结构、损失函数、数据增强、预训练策略做系统消融实验，复现并对比了 ResNet-50 / EfficientNet-B0、U-Net / DeepLabV3+ 等代表性模型。
 
-## 模型 & 最优指标
+## 最优结果
 
-| 任务 | 模型 | 指标 |
-|------|------|------|
-| 分类 | ResNet-50 + BCE + 数据增强 | mAP = 0.851 |
-| 分割 | DeepLabV3 (ResNet-50 预训练) | Global mIoU = 0.615 |
+| 任务 | 最优模型 | 指标 |
+|------|---------|------|
+| 多标签分类 | ResNet-50 + BCE + 数据增强 | **mAP = 0.851** |
+| 语义分割 | DeepLabV3（ResNet-50 预训练 backbone） | **Global mIoU = 0.615** |
 
 ## 消融实验
 
-**分类**（VOC val 5823 张）：
-| # | 模型 | 损失 | 增强 | mAP |
-|---|------|------|:--:|------|
+**分类任务**（VOC val 5823 张）：
+
+| # | 模型 | 损失函数 | 数据增强 | mAP |
+|---|------|---------|:--------:|------|
 | E1 | ResNet-50 | BCE | ❌ | 0.8501 |
 | E2 | ResNet-50 | BCE | ✅ | **0.8510** |
 | E3 | ResNet-50 | Focal | ✅ | 0.8489 |
 | E4 | EfficientNet-B0 | Focal | ✅ | 0.8314 |
 
-**分割**（VOC val 1449 张）：
+**分割任务**（VOC val 1449 张）：
+
 | # | 模型 | Global mIoU |
-|---|------|:--:|
+|---|------|:-----------:|
 | E1 | Otsu + KMeans（传统基线） | 0.0005 |
-| E3 | U-Net 预训练 | 0.531 |
-| E4 | DeepLabV3 预训练 | **0.615** |
+| E3 | U-Net（预训练） | 0.531 |
+| E4 | DeepLabV3（预训练） | **0.615** |
 
-## 修复的工程问题
+## 技术亮点
 
-1. 数据集加载 O(N²) → O(1) 优化（加载时间从数分钟降至 4 秒）
-2. albumentations 2.0.8 API 兼容性修复
-3. U-Net 通道数不匹配修复
-4. trainval 数据泄漏修复
+- **工程化训练框架**：分类/分割两套独立模块（`src/classification`、`src/segmentation`），各自封装 dataset / model / train / evaluate / visualize，支持任意模型组合配置化训练。
+- **多策略对比**：覆盖 BCE vs Focal Loss、ResNet vs EfficientNet、U-Net vs DeepLabV3、是否预训练、是否数据增强等关键变量。
+- **联动分析**：Grad-CAM 可视化揭示分类置信区域与分割掩膜的相关性（`src/analysis`）。
 
-## 运行
+## 解决的关键工程问题
 
-```bash
-pip install -r requirements.txt
-python scripts/run_all.py
-```
-
-## 环境
-
-```bash
-py -3.10 -m pip install -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple
-```
-
-- Python 3.10 + PyTorch 2.10 + CUDA
-- GPU: NVIDIA RTX 4060 Laptop (8.6GB VRAM)
+1. **数据加载性能优化**：将数据集索引从 O(N²) 重建改为缓存映射，加载时间从数分钟降至 **4 秒**。
+2. **数据泄漏修复**：修正了 train/val 混用导致的指标虚高问题，确保评测严格隔离。
+3. **API 兼容性**：适配 albumentations 2.0.8 新版 API；修复 U-Net 跳跃连接通道数不匹配问题。
 
 ## 快速开始
 
 ```bash
-cd "D:/项目/深度学习"
+# 环境要求：Python 3.10 + PyTorch 2.10 + CUDA
+pip install -r requirements.txt
 
 # 验证环境
-py -3.10 scripts/verify.py
+python scripts/verify.py
 
-# 分类训练
-py -3.10 -c "from src.classification.train import train; train(model_name='resnet50', use_focal=False, use_augmentation=True)"
+# 分类训练（ResNet-50 + BCE + 数据增强 = 最优配置）
+python -c "from src.classification.train import train; train(model_name='resnet50', use_focal=False, use_augmentation=True)"
 
-# 分割训练
-py -3.10 -c "from src.segmentation.train import train; train(model_name='deeplabv3', pretrained=True, use_sbd=False)"
+# 分割训练（DeepLabV3 预训练 = 最优配置）
+python -c "from src.segmentation.train import train; train(model_name='deeplabv3', pretrained=True)"
 
-# 生成可视化
-py -3.10 scripts/viz_cls.py
-py -3.10 scripts/viz_seg.py
+# 一键复现全部实验
+python scripts/run_all.py
 
-# 生成答辩PPT和课程报告
-py -3.10 scripts/make_ppt.py
-py -3.10 scripts/make_report.py
+# 生成可视化图表
+python scripts/viz_cls.py
+python scripts/viz_seg.py
 ```
 
-## 目录结构
+## 项目结构
 
 ```
-├── CLAUDE.md              # 项目详细说明
-├── README.md              # 本文件
-├── requirements.txt       # Python 依赖
-├── src/                   # 核心源码
-│   ├── classification/    # 分类模块（dataset/model/train/evaluate/visualize）
-│   ├── segmentation/      # 分割模块（dataset/model/train/evaluate/baseline/visualize）
-│   ├── analysis/          # 联动分析（correlation/gradcam）
-│   └── utils/             # 工具（config/metrics）
-├── scripts/               # 工具脚本
-│   ├── run_all.py         # 一键运行全部实验
-│   ├── verify.py          # 环境验证
-│   ├── viz_cls.py         # 分类可视化
-│   ├── viz_seg.py         # 分割可视化
-│   ├── make_ppt.py        # 生成答辩PPT
-│   └── make_report.py     # 生成课程报告
-├── notebooks/             # Jupyter 笔记本
-├── outputs/               # 实验输出（gitignore）
-│   ├── classification/    # 分类实验结果
-│   ├── segmentation/      # 分割实验结果
-│   └── analysis/          # 可视化图表
-├── data/                  # VOC 2012 数据集（gitignore）
-└── 大作业/                # 交付物
+├── src/
+│   ├── classification/    # 分类模块（dataset / model / train / evaluate / visualize）
+│   ├── segmentation/      # 分割模块（dataset / model / train / evaluate / baseline / visualize）
+│   ├── analysis/          # 联动分析（Grad-CAM、相关性分析）
+│   └── utils/             # 配置与通用指标工具
+├── scripts/               # run_all / verify / viz_cls / viz_seg 等脚本
+├── notebooks/             # EDA 与探索性分析
+├── requirements.txt
+└── README.md
 ```
 
-## 实验结果
+## 运行环境
 
-| 任务 | 最优模型 | 指标 | 值 |
-|------|---------|------|-----|
-| 分类 | ResNet-50 + BCE + Aug | mAP | 0.851 |
-| 分割 | DeepLabV3 + Pretrain | Global mIoU | 0.615 |
+- Python 3.10 + PyTorch 2.10 + CUDA
+- GPU: NVIDIA RTX 4060 Laptop (8GB VRAM)
